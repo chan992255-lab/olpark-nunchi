@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>올팍 눈치게임 · 올림픽공원 주차 골든타임</title>
+<meta name="description" content="올림픽공원 실시간 주차현황과 공연 일정, 날씨를 결합해 '몇 시에 가면 덜 막히는지' 알려주는 주차 눈치게임 서비스" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="robots" content="index,follow" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="styles.css" />
+<script>
+window.addEventListener('error',function(e){
+  var b=document.getElementById('errBox');
+  if(!b){b=document.createElement('div');b.id='errBox';
+    b.style.cssText='position:fixed;left:12px;right:12px;bottom:78px;z-index:99;background:#fee2e2;color:#7f1d1d;border:1px solid #fecaca;border-radius:12px;padding:10px 12px;font:12px/1.5 system-ui;white-space:pre-wrap';
+    document.body.appendChild(b);}
+  b.textContent='오류: '+(e.message||e.error||'알 수 없는 오류');
+});
+</script>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark">🚗</span>
+      <div class="brand-text">
+        <h1>올팍 눈치게임</h1>
+        <p>올림픽공원 주차, 몇 시에 가면 덜 막힐까?</p>
+      </div>
+    </div>
+    <div class="live-pill" id="livePill">
+      <span class="dot"></span><span id="livePillText">실시간 연결 중</span>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ============ TAB 1 : 지금 ============ -->
+    <section class="tab-panel is-active" id="tab-now">
+      <div class="hero card">
+        <div class="hero-top">
+          <div class="hero-gauge">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="gauge-track" cx="60" cy="60" r="50"></circle>
+              <circle class="gauge-fill" id="gaugeFill" cx="60" cy="60" r="50"></circle>
+            </svg>
+            <div class="gauge-center">
+              <strong id="livePct">--</strong><span>%</span>
+              <em id="liveState">불러오는 중</em>
+            </div>
+          </div>
+          <div class="hero-side">
+            <p class="hero-label">지금 주차 중 (동2·남2·북2문)</p>
+            <p class="hero-num"><strong id="liveCars">—</strong> <span>/ 2,200대</span></p>
+            <p class="hero-sub" id="liveTime">실시간 데이터 확인 중…</p>
+            <button class="btn-ghost" id="refreshBtn" type="button">↻ 새로고침</button>
+          </div>
+        </div>
+        <div class="nunchi">
+          <div class="nunchi-head">
+            <span>오늘의 눈치 지수</span>
+            <strong id="nunchiScore">—</strong>
+          </div>
+          <div class="nunchi-bar"><i id="nunchiBar"></i></div>
+          <p class="nunchi-msg" id="nunchiMsg">잠시만요, 지금 상황을 읽고 있어요.</p>
+        </div>
+      </div>
+
+      <div class="card" id="adviceCard">
+        <div class="card-head">
+          <h2>지금 출발한다면</h2>
+          <span class="chip" id="adviceChip">계산 중</span>
+        </div>
+        <p class="advice" id="adviceText">실시간 주차대수와 오늘 공연 일정을 함께 보고 있어요.</p>
+        <div class="advice-grid" id="adviceGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>오늘 시간대별 예상</h2>
+          <span class="chip chip-quiet">30분 단위</span>
+        </div>
+        <div class="chart-wrap" id="todayChartWrap"></div>
+        <div class="legend">
+          <span><i class="lg lg-free"></i>여유</span>
+          <span><i class="lg lg-mid"></i>보통</span>
+          <span><i class="lg lg-busy"></i>혼잡</span>
+          <span><i class="lg lg-full"></i>만차</span>
+        </div>
+        <p class="note" id="todayNote"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>오늘 올팍 공연</h2>
+          <span class="chip chip-quiet">공연 일정 연동</span>
+        </div>
+        <div id="todayShows" class="show-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>이번 주 눈치 캘린더</h2></div>
+        <div class="week-list" id="weekList"></div>
+      </div>
+    </section>
+
+    <!-- ============ TAB 2 : 골든타임 ============ -->
+    <section class="tab-panel" id="tab-golden">
+      <div class="card">
+        <div class="card-head"><h2>언제 가면 덜 막힐까?</h2></div>
+        <p class="lead">도착하고 싶은 시각과 가는 이유를 고르면, 주차 성공 확률이 높은 <b>골든타임</b>을 찾아 드려요.</p>
+
+        <div class="field">
+          <label>날짜</label>
+          <div class="date-strip" id="dateStrip"></div>
+        </div>
+
+        <div class="field">
+          <label for="arriveTime">도착 희망 시각</label>
+          <div class="range-row">
+            <input type="range" id="arriveTime" min="360" max="1380" step="30" value="1020" />
+            <output id="arriveTimeOut">17:00</output>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>가는 이유</label>
+          <div class="seg" id="purposeSeg">
+            <button type="button" data-purpose="show" class="is-on">공연 관람</button>
+            <button type="button" data-purpose="park">공원 나들이</button>
+            <button type="button" data-purpose="sports">체육시설</button>
+            <button type="button" data-purpose="work">업무·방문</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>이동 수단</label>
+          <div class="seg" id="modeSeg">
+            <button type="button" data-mode="car" class="is-on">자가용</button>
+            <button type="button" data-mode="transit">대중교통</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card result-card" id="goldenResult">
+        <div class="card-head">
+          <h2>추천 골든타임</h2>
+          <span class="chip" id="goldenDateChip">—</span>
+        </div>
+        <div id="goldenSlots" class="slot-list"></div>
+        <div class="chart-wrap small" id="goldenChartWrap"></div>
+        <div id="goldenVerdict" class="verdict"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>막히는 시간, 이렇게 피하세요</h2></div>
+        <div id="avoidList" class="avoid-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>대중교통으로 바꾸면</h2><span class="chip chip-quiet">5·8·9호선</span></div>
+        <div id="transitList" class="transit-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ TAB 3 : 게이트 ============ -->
+    <section class="tab-panel" id="tab-gate">
+      <div class="card">
+        <div class="card-head">
+          <h2>어느 문으로 들어갈까?</h2>
+          <span class="chip" id="gateTimeChip">지금</span>
+        </div>
+        <p class="lead">같은 올팍이라도 <b>동2·남2·북2문</b> 세 곳의 사정은 다 달라요. 가는 시설에 가까우면서 덜 찬 문을 골라 드려요.</p>
+        <div class="field">
+          <label>도착 시각</label>
+          <div class="range-row">
+            <input type="range" id="gateTime" min="360" max="1380" step="30" value="1020" />
+            <output id="gateTimeOut">17:00</output>
+          </div>
+        </div>
+        <div class="field">
+          <label>가려는 곳</label>
+          <select id="facilitySelect" class="select"></select>
+        </div>
+      </div>
+
+      <div id="gateCards" class="gate-cards"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>시설별 가장 가까운 주차장</h2><span class="chip chip-quiet">기관 안내 기준</span></div>
+        <div id="facilityTable" class="facility-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>문별 이용 구역</h2><span class="chip chip-quiet">기관 안내 기준</span></div>
+        <div id="gateZoneTable" class="zone-table"></div>
+      </div>
+    </section>
+
+    <!-- ============ TAB 4 : 시뮬레이터 ============ -->
+    <section class="tab-panel" id="tab-sim">
+      <div class="card">
+        <div class="card-head"><h2>날씨·공연 규모로 미리 보기</h2></div>
+        <p class="lead">같은 토요일도 <b>비가 오면</b> 공원 나들이는 줄고 차는 늘어요. 조건을 바꿔 보며 혼잡도가 어떻게 달라지는지 확인해 보세요.</p>
+
+        <div class="field">
+          <label>날씨</label>
+          <div class="seg wrap" id="weatherSeg">
+            <button type="button" data-w="clear" class="is-on">☀️ 맑음</button>
+            <button type="button" data-w="cloud">☁️ 흐림</button>
+            <button type="button" data-w="rain">🌧️ 비</button>
+            <button type="button" data-w="snow">❄️ 눈</button>
+            <button type="button" data-w="dust">😷 미세먼지 나쁨</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>공연 관람객 규모 <span class="lbl-sub" id="scaleOut">8,000명</span></label>
+          <input type="range" id="scale" min="0" max="15000" step="500" value="8000" />
+          <div class="range-scale"><span>공연 없음</span><span>1.5만 명</span></div>
+        </div>
+
+        <div class="field">
+          <label>공연 시작 시각 <span class="lbl-sub" id="showTimeOut">19:00</span></label>
+          <input type="range" id="showTime" min="660" max="1320" step="30" value="1140" />
+        </div>
+
+        <div class="field">
+          <label>관람객 자가용 분담률 <span class="lbl-sub" id="carShareOut">30%</span></label>
+          <input type="range" id="carShare" min="10" max="50" step="1" value="30" />
+        </div>
+
+        <div class="field">
+          <label>요일</label>
+          <div class="seg" id="daySeg">
+            <button type="button" data-day="weekday" class="is-on">평일</button>
+            <button type="button" data-day="sat">토요일</button>
+            <button type="button" data-day="sun">일·공휴일</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card result-card">
+        <div class="card-head"><h2>시뮬레이션 결과</h2><span class="chip" id="simPeakChip">—</span></div>
+        <div id="simSummary" class="sim-summary"></div>
+        <div class="chart-wrap" id="simChartWrap"></div>
+        <p class="note" id="simNote"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>조건별 비교</h2></div>
+        <div id="simCompare" class="compare"></div>
+      </div>
+    </section>
+
+    <!-- ============ TAB 5 : 데이터 ============ -->
+    <section class="tab-panel" id="tab-data">
+      <div class="card">
+        <div class="card-head"><h2>어떤 데이터를 어떻게 썼나</h2></div>
+        <div class="data-src">
+          <div class="src">
+            <span class="src-tag">실시간 연동</span>
+            <h3>올림픽공원 실시간 주차현황</h3>
+            <p>동2·남2·북2문 주차장의 실시간 주차대수를 30초마다 확인해 게이지에 반영합니다. 전체 2,200대 기준.</p>
+            <a href="https://www.ksponco.or.kr/online/main/parkingorsApi.do?apiKey=PARKING21803504" target="_blank" rel="noopener">parkingorsApi.do ↗</a>
+          </div>
+          <div class="src">
+            <span class="src-tag">일정 연동</span>
+            <h3>올림픽공원 공연·행사 일정</h3>
+            <p>KSPO DOME, 티켓링크 라이브 아레나, 올림픽홀 등 공연장별 일정과 회차를 날짜별로 반영합니다.</p>
+            <a href="https://www.ksponco.or.kr/olympicpark/eventInfo/eventInfoList?mid=a20301010100" target="_blank" rel="noopener">공연/행사 일정안내 ↗</a>
+          </div>
+          <div class="src">
+            <span class="src-tag">시설 기준</span>
+            <h3>주차 안내 · 주차요금 · 문별 이용구역</h3>
+            <p>시설별 가장 가까운 주차장과 주차대수, 출입문별 이용 구역, 요금(소형 10분당 600원)을 그대로 안내합니다.</p>
+            <a href="https://www.ksponco.or.kr/olympicpark/parkingInfo?mid=a20111000000" target="_blank" rel="noopener">주차 안내 ↗</a>
+          </div>
+          <div class="src">
+            <span class="src-tag">보정 로드맵</span>
+            <h3>차량입출차·공연 연계 데이터 (API_CPM_009)</h3>
+            <p>지금은 공연 규모와 요일·시간대 프로파일로 예측합니다. 입출차 이력이 붙으면 시간대별 실측 보정으로 오차를 줄이는 구조입니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>예측은 이렇게 계산해요</h2></div>
+        <ol class="steps">
+          <li><b>요일·시간대 기본 수요</b> — 평일·토·일(공휴일)별로 공원 이용 패턴을 30분 단위 곡선으로 만듭니다.</li>
+          <li><b>공연 수요 더하기</b> — 공연장 수용규모 × 자가용 분담률 ÷ 차량당 인원으로 차량 수를 구하고, 공연 시작 90분 전에 몰리는 도착 분포를 더합니다.</li>
+          <li><b>날씨 보정</b> — 비·눈이면 나들이 수요는 줄지만 자가용 분담률이 올라가 주차는 오히려 늘어납니다.</li>
+          <li><b>실시간 오차 보정</b> — 지금 실측 주차대수와 예측값의 차이를 계산해 오늘 남은 시간대에 반영합니다.</li>
+          <li><b>주차 성공 확률</b> — 도착 시각의 예상 점유율로 그 시각 주차가 가능할 확률을 계산해 골든타임을 고릅니다.</li>
+        </ol>
+        <p class="note">예측값은 참고용이며 실제와 다를 수 있습니다. 실시간 주차대수와 공연 일정, 시설 정보는 기관 공개 자료를 그대로 사용합니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>이 서비스가 다른 점</h2></div>
+        <ul class="diff">
+          <li><b>주말만 → 평일·공연일까지</b> 기존 예상 이용률 서비스는 주말에만 열립니다. 눈치게임은 매일 05시부터 23시까지 전 구간을 보여 줍니다.</li>
+          <li><b>표 → 골든타임</b> 숫자 표 대신 "몇 시에 도착하면 주차 성공 확률 몇 %"로 바로 쓸 수 있는 답을 줍니다.</li>
+          <li><b>3개 문 합산 → 문별 분산</b> 동2·남2·북2문을 따로 보고 가려는 시설에 맞춰 문을 골라 줍니다.</li>
+          <li><b>조건 체험</b> 비가 오거나 공연 규모가 커지면 어떻게 달라지는지 직접 바꿔 볼 수 있습니다.</li>
+        </ul>
+      </div>
+
+      <footer class="foot">
+        <p>2026년도 공공데이터 활용 경진대회 출품작 · 올팍 눈치게임</p>
+        <p class="muted">데이터 제공: 한국체육산업개발(주) · 예측 모델은 참고용입니다.</p>
+      </footer>
+    </section>
+
+  </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button type="button" class="is-on" data-tab="now"><span>📍</span>지금</button>
+    <button type="button" data-tab="golden"><span>⏰</span>골든타임</button>
+    <button type="button" data-tab="gate"><span>🅿️</span>게이트</button>
+    <button type="button" data-tab="sim"><span>🎛️</span>시뮬레이터</button>
+    <button type="button" data-tab="data"><span>🗂️</span>데이터</button>
+  </nav>
+
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
