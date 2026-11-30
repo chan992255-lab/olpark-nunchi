@@ -436,8 +436,13 @@ function renderAdvice() {
   const p = successProb(v);
   const st = stateOf(v);
   const chip = $('#adviceChip');
-  chip.textContent = `${Math.round(p * 100)}% 성공`;
-  chip.style.color = p >= 0.75 ? 'var(--free)' : p >= 0.45 ? 'var(--busy)' : 'var(--full)';
+  if (nowMin >= 22 * 60) {
+    chip.textContent = '입차 마감';
+    chip.style.color = 'var(--ink-2)';
+  } else {
+    chip.textContent = `${Math.round(p * 100)}% 성공`;
+    chip.style.color = p >= 0.75 ? 'var(--free)' : p >= 0.45 ? 'var(--busy)' : 'var(--full)';
+  }
 
   let text;
   if (nowMin >= 22 * 60) {

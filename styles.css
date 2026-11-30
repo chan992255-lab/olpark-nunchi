@@ -243,9 +243,9 @@ output{font-size:14px;font-weight:800;color:var(--brand-2);min-width:52px;text-a
 .tabbar button.is-on{color:var(--brand-2)}
 .tabbar button.is-on span{transform:translateY(-1px)}
 @media (min-width:960px){
-  .tabbar{position:sticky;bottom:16px;max-width:520px;margin:8px auto 0;border:1px solid var(--line);
+  .tabbar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);width:480px;border:1px solid var(--line);
     border-radius:18px;box-shadow:0 10px 30px -18px rgba(15,23,42,.5)}
-  .app{padding-bottom:24px}
+  .app{padding-bottom:110px}
 }
 
 .tab-panel{display:none;animation:fade .25s ease}
