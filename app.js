@@ -7,6 +7,7 @@ import PERF from './src/data/performances.js';
 const API_URL = 'https://www.ksponco.or.kr/online/main/parkingorsApi.do?apiKey=PARKING21803504';
 const CAPACITY = 2200;            // 동2·남2·북2문 전체 주차 가능 대수 (기관 공개값)
 const PERSONS_PER_CAR = 2.4;      // 차량당 평균 탑승 인원(가정)
+const PARK_SHARE = 0.35;          // 공연장 차량 중 동2·남2·북2문 주차장을 쓰는 비율(가정 · 남3·남4·서1·서2문·주변 유료주차장 분산 반영)
 
 // 공연장 : 좌석 규모 · 가장 가까운 주차장 · 주 출입문
 const VENUES = {
@@ -46,9 +47,10 @@ const TRANSIT = [
 
 // 요일·시간대 기본 점유율(%) — 05시~23시, 정시 앵커
 const BASE = {
-  weekday: [10, 15, 23, 31, 37, 41, 43, 42, 41, 43, 45, 48, 52, 57, 61, 56, 45, 30, 16],
-  sat:     [ 6,  9, 13, 19, 27, 41, 53, 59, 63, 65, 63, 59, 55, 51, 45, 35, 23, 13,  6],
-  sun:     [ 5,  7, 11, 17, 25, 39, 51, 57, 59, 59, 57, 53, 49, 43, 37, 29, 19, 10,  5]
+  // 야간에도 월주차 등록 차량이 남아 약 30% 수준이 유지된다
+  weekday: [31, 33, 38, 44, 49, 52, 54, 53, 52, 53, 55, 58, 61, 64, 66, 62, 54, 43, 33],
+  sat:     [30, 31, 34, 39, 46, 54, 60, 63, 64, 64, 62, 59, 56, 53, 48, 41, 35, 31, 29],
+  sun:     [30, 31, 33, 37, 43, 51, 58, 61, 62, 62, 61, 58, 55, 51, 46, 39, 33, 29, 27]
 };
 const HOUR_START = 5, HOUR_END = 23;
 
@@ -138,8 +140,7 @@ function buildSeries(date, opt = {}) {
   const duration = opt.duration ?? 120;
 
   if (audience > 0 && showStart != null) {
-    const cars = audience * carShare / PERSONS_PER_CAR;
-    const slot = 30;
+    const cars = audience * carShare / PERSONS_PER_CAR * PARK_SHARE;
     const arrivals = [], depart = [];
     // 도착: 공연 시작 150분 전 ~ 10분 전, 정점은 75분 전
     for (const p of base) {
@@ -162,7 +163,7 @@ function buildSeries(date, opt = {}) {
       return { t: p.t, v: p.v + Math.max(0, pool) / CAPACITY * 100 };
     });
   } else if (audience > 0 && showStart == null) {
-    base = base.map(p => ({ t: p.t, v: p.v + (audience * carShare / PERSONS_PER_CAR) / CAPACITY * 100 * 0.5 }));
+    base = base.map(p => ({ t: p.t, v: p.v + (audience * carShare / PERSONS_PER_CAR * PARK_SHARE) / CAPACITY * 100 * 0.5 }));
   }
 
   // 실시간 오차 보정 (현재 시각 기준, 3시간 감쇠)
@@ -213,7 +214,7 @@ function gateBreakdown(date, timeMin, opt = {}) {
   let extraCars = 0;
   (opt.shows || []).forEach(sp => {
     if (!sp.venue) return;
-    const cars = sp.seats * ((opt.carShare ?? 30) / 100) / PERSONS_PER_CAR;
+    const cars = sp.seats * ((opt.carShare ?? 30) / 100) / PERSONS_PER_CAR * PARK_SHARE;
     extraCars += cars;
     const w = [0.5, 0.3, 0.2];
     sp.venue.gates.forEach((g, i) => { if (add[g] != null) add[g] += cars * w[i]; });
@@ -439,7 +440,9 @@ function renderAdvice() {
   chip.style.color = p >= 0.75 ? 'var(--free)' : p >= 0.45 ? 'var(--busy)' : 'var(--full)';
 
   let text;
-  if (p >= 0.85) text = `<b>지금 출발하면 좋아요.</b> ${hhmm(arrival)}쯤 도착하면 예상 점유율 ${Math.round(v)}%로, 바로 들어갈 가능성이 높아요.`;
+  if (nowMin >= 22 * 60) {
+    text = `<b>지금은 입차 마감 이후예요.</b> 기관 안내 기준 올림픽공원 주차장 입차시간은 06:00~22:00입니다. 내일 아침 6시 이후를 노리시는 게 좋아요.`;
+  } else if (p >= 0.85) text = `<b>지금 출발하면 좋아요.</b> ${hhmm(arrival)}쯤 도착하면 예상 점유율 ${Math.round(v)}%로, 바로 들어갈 가능성이 높아요.`;
   else if (p >= 0.5) text = `<b>가능은 하지만 눈치가 보여요.</b> ${hhmm(arrival)} 도착 예상 점유율 ${Math.round(v)}%. 입구에서 5~10분 기다릴 수 있어요.`;
   else text = `<b>지금은 피하는 게 좋아요.</b> ${hhmm(arrival)} 도착 예상 점유율 ${Math.round(v)}%(${st.label}). 한 시간 뒤나 대중교통을 권해요.`;
 
@@ -586,6 +589,9 @@ function renderGolden() {
   if (prof.shows.length) {
     const s = prof.shows.map(x => x.show).sort((a, b) => (a.tm || '').localeCompare(b.tm || ''))[0];
     verdict += `<div class="v-row"><span class="v-k">이날 공연</span><span>${escapeHtml(s.t)} <span class="muted">(${escapeHtml((s.p || '').trim())})</span></span></div>`;
+  }
+  if (state.arrive > 22 * 60) {
+    verdict += `<div class="v-row"><span class="v-k">주의</span><span>기관 안내 기준 주차장 <b>입차시간은 06:00~22:00</b>입니다. 22시 이후 도착은 입차가 어려울 수 있어요.</span></div>`;
   }
   $('#goldenVerdict').innerHTML = verdict;
 
