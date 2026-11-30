@@ -156,6 +156,7 @@ output{font-size:14px;font-weight:800;color:var(--brand-2);min-width:52px;text-a
   background:#eff6ff;color:var(--brand-2)}
 .slot.top .rank{background:var(--brand);color:#fff}
 .slot .when{font-size:15px;font-weight:800;letter-spacing:-.4px}
+.slot-tag{font-size:10px;font-weight:700;color:var(--brand-2);background:var(--brand-soft);border-radius:6px;padding:2px 6px;margin-left:4px;vertical-align:2px}
 .slot .meta{font-size:11px;color:var(--ink-2);margin-top:2px}
 .slot .prob{text-align:right;font-size:10.5px;color:var(--ink-3)}
 .slot .prob strong{display:block;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}

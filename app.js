@@ -554,8 +554,21 @@ function renderGolden() {
     const v = valueAt(series2, t);
     cands.push({ t, v, p: successProb(v), dist: Math.abs(t - state.arrive) });
   }
-  const good = cands.filter(c => c.p >= 0.8).sort((a, b) => a.dist - b.dist).slice(0, 3);
-  const list = good.length ? good.sort((a, b) => a.t - b.t) : cands.slice().sort((a, b) => b.p - a.p).slice(0, 3);
+  const good = cands.filter(c => c.p >= 0.8);
+  const safeAll = cands.filter(c => c.p >= 0.75);
+  const picks = [];
+  const push = (c, tag) => { if (c && !picks.some(x => Math.abs(x.t - c.t) < 60)) picks.push({ ...c, tag }); };
+
+  // 1) 가장 여유로운 시각
+  push(cands.slice().sort((a, b) => a.v - b.v || a.dist - b.dist)[0], '가장 여유');
+  // 2) 희망 시각에 가장 가까운 안전 도착
+  if (safeAll.length) push(safeAll.slice().sort((a, b) => a.dist - b.dist)[0], '희망 시각 근처');
+  // 3) 마지막으로 안전한 도착 (만차 직전)
+  if (safeAll.length) push(safeAll.slice().sort((a, b) => b.t - a.t)[0], '마지막 안전');
+  // 4) 그래도 부족하면 확률 순
+  cands.slice().sort((a, b) => b.p - a.p).forEach(c => { if (picks.length < 3) push(c, '대안'); });
+
+  const list = picks.slice(0, 3).sort((a, b) => a.t - b.t);
 
   $('#goldenSlots').innerHTML = list.map((c, i) => {
     const st = stateOf(c.v);
@@ -565,21 +578,21 @@ function renderGolden() {
     return `<div class="slot ${i === 0 && pc >= 70 ? 'top' : ''}">
       <div class="rank">${i + 1}</div>
       <div>
-        <div class="when">${hhmm(c.t)} 도착</div>
+        <div class="when">${hhmm(c.t)} 도착 <span class="slot-tag">${c.tag}</span></div>
         <div class="meta">예상 점유율 ${Math.round(c.v)}% (${st.label})${gateBest ? ` · ${gateBest}문 추천` : ''}</div>
       </div>
       <div class="prob">주차 성공<strong class="${cls}">${pc}%</strong></div>
     </div>`;
   }).join('');
 
-  renderChart($('#goldenChartWrap'), series2, { height: 170, pickMin: state.arrive, bands: good.length ? [{ from: good[0].t, to: good[good.length - 1].t + 30 }] : [] });
+  renderChart($('#goldenChartWrap'), series2, { height: 170, pickMin: state.arrive, bands: safeAll.length ? [{ from: safeAll[0].t, to: safeAll[safeAll.length - 1].t + 30 }] : [] });
 
   // 판정
   const target = nearestPoint(series2, state.arrive);
   const tp = Math.round(successProb(target.v) * 100);
   const st = stateOf(target.v);
   const gateBest = bestGate(d, state.arrive, prof, state.purpose);
-  const bestSlot = good[0];
+  const bestSlot = list.slice().sort((a,b)=>a.t-b.t)[0];
   let verdict;
   if (state.mode === 'transit') {
     verdict = `<div class="v-row"><span class="v-k">추천</span><span>차 없이 가시는군요. <b>${transitFor(state.arrive, prof)}</b> 이 시간대에는 지하철이 확실히 빨라요. 주차 걱정이 없으니 도착 시각을 그대로 지키세요.</span></div>`;
