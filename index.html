@@ -301,6 +301,33 @@ window.addEventListener('error',function(e){
       </div>
 
       <div class="card">
+        <div class="card-head"><h2>예측 검증 — 실측 vs 예측</h2><span class="chip" id="verifyChip">—</span></div>
+        <p class="lead">기관 실시간 주차대수(실측)를 같은 시각의 예측값과 나란히 놓고 오차를 확인합니다. 오차는 <b>±12%p로 제한</b>해 <b>3시간 감쇠</b>로 반영합니다.</p>
+        <div id="verifyLive" class="v-live"></div>
+        <div class="chart-wrap small" id="verifyChartWrap"></div>
+        <div id="verifyTable" class="v-table"></div>
+        <p class="note" id="verifyNote"></p>
+      </div>
+
+      <div class="card diag">
+        <div class="card-head"><h2>데이터가 답이 되기까지</h2><span class="chip chip-quiet">구조도</span></div>
+        <figure class="diagram-wrap">
+          <img class="diagram" src="src/assets/data-flow.png" alt="실시간 주차 API·공연 일정 124일치·날씨·요일을 입력으로 받아 5단계 혼잡도 예측·오차 보정 엔진을 거쳐 골든타임 추천, 게이트 분산, 시뮬레이터로 내보내는 데이터 활용 구조도" loading="lazy" />
+          <figcaption>입력 3종 → 5단계 예측·보정 엔진 → 3가지 결과</figcaption>
+        </figure>
+      </div>
+
+      <details class="fold" id="foldScenario">
+        <summary><span>🎫&nbsp; 이용 시나리오</span><em id="scenChip">—</em></summary>
+        <div class="fold-body" id="scenarioBody"></div>
+      </details>
+
+      <details class="fold" id="foldEffect">
+        <summary><span>📈&nbsp; 서비스 기대 효과</span><em>대기·분산·전환</em></summary>
+        <div class="fold-body" id="effectBody"></div>
+      </details>
+
+      <div class="card">
         <div class="card-head"><h2>이 서비스가 다른 점</h2></div>
         <ul class="diff">
           <li><b>주말만 → 평일·공연일까지</b> 기존 예상 이용률 서비스는 주말에만 열립니다. 눈치게임은 매일 05시부터 23시까지 전 구간을 보여 줍니다.</li>
