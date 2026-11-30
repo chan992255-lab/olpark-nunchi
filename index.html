@@ -10,7 +10,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E" />
 <link rel="stylesheet" href="styles.css" />
 <script>
+window.__errs=[];
 window.addEventListener('error',function(e){
+  window.__errs.push(String(e.message||e.error||'error'));
   var b=document.getElementById('errBox');
   if(!b){b=document.createElement('div');b.id='errBox';
     b.style.cssText='position:fixed;left:12px;right:12px;bottom:78px;z-index:99;background:#fee2e2;color:#7f1d1d;border:1px solid #fecaca;border-radius:12px;padding:10px 12px;font:12px/1.5 system-ui;white-space:pre-wrap';

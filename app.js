@@ -62,7 +62,19 @@ const WEATHER = {
   dust:  { label: '미세먼지 나쁨', icon: '😷', park: 0.80, car: 1.10 }
 };
 
-const $ = (s, r = document) => r.querySelector(s);
+// 없는 요소를 참조해도 화면이 멈추지 않도록 안전한 대체 객체를 돌려준다
+function missingNode(sel) {
+  if (!missingNode._warned) missingNode._warned = new Set();
+  if (!missingNode._warned.has(sel)) { missingNode._warned.add(sel); console.warn('[olpark] 요소를 찾지 못했습니다:', sel); }
+  return {
+    innerHTML: '', textContent: '', value: '', disabled: false, dataset: {},
+    style: new Proxy({}, { get: () => '', set: () => true }),
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {}, removeEventListener() {}, appendChild() {}, removeChild() {},
+    setAttribute() {}, getAttribute() { return null; }, focus() {}, querySelector() { return null; }
+  };
+}
+const $ = (s, r = document) => r.querySelector(s) || missingNode(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
 /* ------------------------------------------------------------------ *
@@ -698,7 +710,7 @@ function renderGates() {
   $('#facilityTable').innerHTML = `<div class="ft-row head"><span>시설</span><span>가까운 주차장</span><span>주차대수</span></div>` +
     FACILITIES.map(f => `<div class="ft-row"><b>${f.name.replace(/\s*\(.*?\)\s*/g, ' ').trim()}</b><span>${f.lot}<br><span class="muted">${f.gates.join('·')}문</span></span><span>${f.cap ? f.cap + '대' : '—'}</span></div>`).join('');
 
-  $('#zoneTable').innerHTML = GATE_ZONES.map(z => `<div class="z-row"><b>${z.gate}</b><span>${z.facilities}</span></div>`).join('');
+  $('#gateZoneTable').innerHTML = GATE_ZONES.map(z => `<div class="z-row"><b>${z.gate}</b><span>${z.facilities}</span></div>`).join('');
 }
 
 /* ------------------------------------------------------------------ *
