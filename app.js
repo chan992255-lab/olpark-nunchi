@@ -735,15 +735,17 @@ function renderSim() {
   $('#simPeakChip').textContent = `피크 ${Math.round(peak.v)}%`;
   $('#simPeakChip').style.color = st.color;
 
-  // 골든타임: 피크 90분 전까지 중 70% 이하 첫 시각
+  // 공연 시작 전, 마지막으로 여유 있게 들어갈 수 있는 도착 시각
   let golden = null;
-  for (let t = HOUR_START * 60; t <= HOUR_END * 60; t += 30) {
-    if (valueAt(series, t) <= 70 && successProb(valueAt(series, t)) >= 0.8) { golden = t; break; }
+  const showT = state.sim.scale > 0 ? state.sim.showTime : 19 * 60;
+  for (let t = showT - 240; t <= showT; t += 30) {
+    if (t < HOUR_START * 60) continue;
+    if (valueAt(series, t) <= 70 && successProb(valueAt(series, t)) >= 0.8) golden = t;
   }
   $('#simSummary').innerHTML = `
     <div class="s"><p>최대 점유율</p><strong style="color:${st.color}">${Math.round(peak.v)}%</strong></div>
     <div class="s"><p>가장 막히는 때</p><strong>${hhmm(peak.t)}</strong></div>
-    <div class="s"><p>첫 여유 도착</p><strong>${golden ? hhmm(golden) : '—'}</strong></div>`;
+    <div class="s"><p>공연 전 마지막 여유</p><strong>${golden ? hhmm(golden) : '—'}</strong></div>`;
 
   renderChart($('#simChartWrap'), series, { bands: golden ? [{ from: golden, to: golden + 60 }] : [] });
   $('#simNote').textContent = `${w.icon} ${w.label} · 공연 ${state.sim.scale.toLocaleString('ko-KR')}명 · 자가용 ${state.sim.carShare}% 가정. 맑은 날 기준 대비 공원 수요 ×${w.park.toFixed(2)}, 자가용 분담 ×${w.car.toFixed(2)}를 적용했어요.`;
