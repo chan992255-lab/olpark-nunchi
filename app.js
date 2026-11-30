@@ -123,47 +123,40 @@ function showProfile(show) {
 /**
  * 하루 시간대별 예상 점유율(%) 시계열을 만든다.
  * @param {Date} date
- * @param {object} opt { audience, carShare, weather, showStart, duration, calibration, purpose }
+ * @param {object} opt { events:[{seats,start,duration}], carShare, weather, calibration, nowMin }
  */
 function buildSeries(date, opt = {}) {
   const dayType = dayTypeOf(date);
   const wx = WEATHER[opt.weather || 'clear'] || WEATHER.clear;
-  const purpose = opt.purpose || 'show';
+  const carShare = (opt.carShare ?? 30) / 100 * wx.car;
 
   // 기본 수요 (요일 프로파일 × 날씨 보정)
   let base = baseCurve(dayType).map(p => ({ t: p.t, v: p.v * (dayType === 'weekday' ? 1 : wx.park) }));
 
-  // 공연 수요
-  const audience = Math.max(0, opt.audience ?? 0);
-  const carShare = (opt.carShare ?? 30) / 100 * wx.car;
-  const showStart = opt.showStart ?? null;
-  const duration = opt.duration ?? 120;
-
-  if (audience > 0 && showStart != null) {
-    const cars = audience * carShare / PERSONS_PER_CAR * PARK_SHARE;
-    const arrivals = [], depart = [];
-    // 도착: 공연 시작 150분 전 ~ 10분 전, 정점은 75분 전
-    for (const p of base) {
-      const d = p.t - showStart;               // 음수 = 공연 전
-      let w = 0;
-      if (d <= 10 && d >= -170) w = Math.exp(-Math.pow((d + 72) / 52, 2));
-      arrivals.push({ t: p.t, w });
-      // 출차: 공연 종료 후 10~80분
-      const de = p.t - (showStart + duration);
-      let dw = 0;
-      if (de >= 0 && de <= 90) dw = Math.exp(-Math.pow((de - 40) / 38, 2));
-      depart.push({ t: p.t, w: dw });
-    }
-    const sa = arrivals.reduce((s, x) => s + x.w, 0) || 1;
-    const sd = depart.reduce((s, x) => s + x.w, 0) || 1;
+  // 공연 수요 — 그날 공연을 모두 더한다
+  const events = (opt.events || []).filter(e => e && e.seats > 0 && e.start != null);
+  if (events.length) {
+    const flows = base.map(() => 0);
+    events.forEach(ev => {
+      const cars = ev.seats * carShare / PERSONS_PER_CAR * PARK_SHARE;
+      const duration = ev.duration ?? 120;
+      const arr = base.map(p => {
+        const d = p.t - ev.start;
+        return (d <= 10 && d >= -170) ? Math.exp(-Math.pow((d + 72) / 52, 2)) : 0;
+      });
+      const dep = base.map(p => {
+        const de = p.t - (ev.start + duration);
+        return (de >= 0 && de <= 90) ? Math.exp(-Math.pow((de - 40) / 38, 2)) : 0;
+      });
+      const sa = arr.reduce((a, b) => a + b, 0) || 1;
+      const sd = dep.reduce((a, b) => a + b, 0) || 1;
+      base.forEach((p, i) => { flows[i] += cars * (arr[i] / sa) - cars * (dep[i] / sd); });
+    });
     let pool = 0;
     base = base.map((p, i) => {
-      pool += cars * (arrivals[i].w / sa) - cars * (depart[i].w / sd);
-      // 공원 나들이 목적이면 공연 차량이 주차장에 덜 남는다고 보지 않는다(그대로 반영)
+      pool += flows[i];
       return { t: p.t, v: p.v + Math.max(0, pool) / CAPACITY * 100 };
     });
-  } else if (audience > 0 && showStart == null) {
-    base = base.map(p => ({ t: p.t, v: p.v + (audience * carShare / PERSONS_PER_CAR * PARK_SHARE) / CAPACITY * 100 * 0.5 }));
   }
 
   // 실시간 오차 보정 (현재 시각 기준, 3시간 감쇠)
@@ -346,15 +339,23 @@ function todayStr() { return ymd(new Date()); }
 function dateOf(str) { const [y, m, d] = str.split('-').map(Number); return new Date(y, m - 1, d); }
 function purposeAudience(dateStr, purpose) {
   const shows = showsOn(dateStr);
-  if (!shows.length) return { audience: 0, showStart: null, shows: [] };
-  if (purpose === 'show') {
-    const best = shows.map(showProfile).sort((a, b) => b.seats - a.seats)[0];
-    return { audience: best.seats, showStart: best.start, shows: shows.map(s => ({ show: s, venue: venueOf(s), seats: venueOf(s)?.seats ?? 0 })) };
-  }
-  // 공원 나들이·체육시설·업무 목적이면 공연 수요를 절반만 반영
-  const total = shows.reduce((s, x) => s + (venueOf(x)?.seats ?? 0), 0) * 0.5;
-  const first = shows.map(showProfile).sort((a, b) => b.seats - a.seats)[0];
-  return { audience: total, showStart: first.start, shows: shows.map(s => ({ show: s, venue: venueOf(s), seats: venueOf(s)?.seats ?? 0 })) };
+  const events = [];
+  shows.forEach(s => {
+    const v = venueOf(s);
+    if (!v) return;
+    const dur = parseInt(String(s.dur || '').replace(/[^0-9]/g, ''), 10);
+    events.push({
+      seats: v.seats * (purpose === 'show' ? 1 : 0.5),
+      start: showProfile(s).start,
+      duration: Number.isFinite(dur) && dur > 0 ? dur : 120,
+      show: s, venue: v
+    });
+  });
+  return {
+    events,
+    audience: events.reduce((a, e) => a + e.seats, 0),
+    shows: shows.map(s => ({ show: s, venue: venueOf(s), seats: venueOf(s)?.seats ?? 0 }))
+  };
 }
 
 // 오늘 실시간 보정값
@@ -364,8 +365,7 @@ function liveCalibration() {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const livePct = Math.min(100, live.cars / CAPACITY * 100);
   const model = buildSeries(now, {
-    audience: purposeAudience(todayStr(), 'show').audience,
-    showStart: purposeAudience(todayStr(), 'show').showStart,
+    events: purposeAudience(todayStr(), 'show').events,
     carShare: 30, weather: 'clear', nowMin: null, calibration: 0
   });
   const modelPct = valueAt(model, nowMin);
@@ -406,7 +406,7 @@ function renderLive() {
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const prof = purposeAudience(todayStr(), 'show');
-  const series = buildSeries(now, { audience: prof.audience, showStart: prof.showStart, carShare: 30, nowMin, calibration: live.ok ? liveCalibration().offset : 0 });
+  const series = buildSeries(now, { events: prof.events, carShare: 30, nowMin, calibration: live.ok ? liveCalibration().offset : 0 });
   const nowV = pct != null ? pct : valueAt(series, nowMin);
   const soonV = valueAt(series, Math.min(23 * 60, nowMin + 30));
   const score = Math.max(0, Math.min(100, Math.round(nowV)));
@@ -428,7 +428,7 @@ function renderAdvice() {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const prof = purposeAudience(todayStr(), 'show');
   const cal = live.ok ? liveCalibration().offset : 0;
-  const series = buildSeries(now, { audience: prof.audience, showStart: prof.showStart, carShare: 30, nowMin, calibration: cal });
+  const series = buildSeries(now, { events: prof.events, carShare: 30, nowMin, calibration: cal });
 
   // 지금 출발 → 10분 뒤 도착 가정
   const arrival = Math.min(23 * 60, nowMin + 10);
@@ -493,7 +493,7 @@ function renderWeek() {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
     const ds = ymd(d);
     const prof = purposeAudience(ds, 'show');
-    const series = buildSeries(d, { audience: prof.audience, showStart: prof.showStart, carShare: 30 });
+    const series = buildSeries(d, { events: prof.events, carShare: 30 });
     const peak = series.reduce((a, b) => b.v > a.v ? b : a, series[0]);
     const st = stateOf(peak.v);
     rows.push(`<div class="week-row ${i === 0 ? 'is-today' : ''}">
@@ -534,10 +534,10 @@ function renderGolden() {
   const ds = state.date;
   const d = dateOf(ds);
   const prof = purposeAudience(ds, state.purpose);
-  const series = buildSeries(d, { audience: prof.audience, showStart: prof.showStart, carShare: 30, purpose: state.purpose });
+  const series = buildSeries(d, { events: prof.events, carShare: 30 });
   const isToday = ds === todayStr();
   const cal = isToday && live.ok ? liveCalibration().offset : 0;
-  const series2 = cal ? buildSeries(d, { audience: prof.audience, showStart: prof.showStart, carShare: 30, purpose: state.purpose, nowMin: new Date().getHours() * 60 + new Date().getMinutes(), calibration: cal }) : series;
+  const series2 = cal ? buildSeries(d, { events: prof.events, carShare: 30, nowMin: new Date().getHours() * 60 + new Date().getMinutes(), calibration: cal }) : series;
 
   $('#goldenDateChip').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
 
@@ -629,8 +629,7 @@ function transitFor(min, prof) {
 
 function bestGate(d, t, prof, purpose) {
   const g = gateBreakdown(d, t, {
-    audience: prof.audience, showStart: prof.showStart, carShare: 30,
-    shows: prof.shows.map(x => ({ venue: x.venue, seats: x.seats }))
+    events: prof.events, carShare: 30
   });
   let best = null;
   ['동2', '남2', '북2'].forEach(k => { if (!best || g[k].pct < g[best].pct) best = k; });
@@ -653,8 +652,7 @@ function renderGates() {
   const d = new Date();
   const prof = purposeAudience(ymd(d), 'show');
   const g = gateBreakdown(d, state.gateTime, {
-    audience: prof.audience, showStart: prof.showStart, carShare: 30,
-    shows: prof.shows.map(x => ({ venue: x.venue, seats: x.seats }))
+    events: prof.events, carShare: 30
   });
   const fac = FACILITIES.find(f => f.key === state.facility) || FACILITIES[0];
   const order = fac.gates;
@@ -694,7 +692,7 @@ function simSeries() {
   const audit = s.scale;
   const dayDate = s.day === 'weekday' ? new Date(2026, 11, 1) : s.day === 'sat' ? new Date(2026, 11, 5) : new Date(2026, 11, 6);
   const series = buildSeries(dayDate, {
-    audience: audit, showStart: s.scale > 0 ? s.showTime : null,
+    events: s.scale > 0 ? [{ seats: s.scale, start: s.showTime, duration: 120 }] : [],
     carShare: s.carShare, weather: s.weather
   });
   return { series, w };
@@ -722,15 +720,15 @@ function renderSim() {
 
   // 조건 비교
   const combos = [
-    { k: '맑음 · 공연 없음', o: { weather: 'clear', audience: 0 } },
-    { k: '맑음 · 기본 공연', o: { weather: 'clear', audience: 8000, showStart: 19 * 60 } },
-    { k: '비 · 기본 공연', o: { weather: 'rain', audience: 8000, showStart: 19 * 60 } },
-    { k: '눈 · 기본 공연', o: { weather: 'snow', audience: 8000, showStart: 19 * 60 } },
-    { k: '맑음 · 대형 공연', o: { weather: 'clear', audience: 14000, showStart: 19 * 60 } }
+    { k: '맑음 · 공연 없음', o: { weather: 'clear', events: [] } },
+    { k: '맑음 · 기본 공연', o: { weather: 'clear', events: [{ seats: 8000, start: 19 * 60, duration: 120 }] } },
+    { k: '비 · 기본 공연', o: { weather: 'rain', events: [{ seats: 8000, start: 19 * 60, duration: 120 }] } },
+    { k: '눈 · 기본 공연', o: { weather: 'snow', events: [{ seats: 8000, start: 19 * 60, duration: 120 }] } },
+    { k: '맑음 · 대형 공연', o: { weather: 'clear', events: [{ seats: 14000, start: 19 * 60, duration: 120 }] } }
   ];
   const dayDate = state.sim.day === 'weekday' ? new Date(2026, 11, 1) : state.sim.day === 'sat' ? new Date(2026, 11, 5) : new Date(2026, 11, 6);
   $('#simCompare').innerHTML = combos.map(c => {
-    const s = buildSeries(dayDate, { audience: c.o.audience, showStart: c.o.showStart, carShare: state.sim.carShare, weather: c.o.weather });
+    const s = buildSeries(dayDate, { events: c.o.events, carShare: state.sim.carShare, weather: c.o.weather });
     const pk = s.reduce((a, b) => b.v > a.v ? b : a, s[0]);
     const active = Math.abs(pk.v - peak.v) < 0.6;
     return `<div class="cmp"><span${active ? ' style="font-weight:800;color:var(--ink)"' : ''}>${c.k}</span>
