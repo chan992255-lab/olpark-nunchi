@@ -254,12 +254,11 @@ output{font-size:14px;font-weight:800;color:var(--brand-2);min-width:52px;text-a
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 @media (min-width:960px){
-  #tab-now{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .tab-panel.is-active#tab-now{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
   #tab-now .hero{grid-column:1/-1}
   #tab-now .card{margin-bottom:0}
-  #tab-golden{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
-  #tab-gate{display:grid;grid-template-columns:1fr;gap:0}
-  #tab-sim{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
-  #tab-data{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .tab-panel.is-active#tab-golden{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .tab-panel.is-active#tab-sim{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .tab-panel.is-active#tab-data{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
   #tab-sim .card:first-child{grid-row:span 2}
 }
